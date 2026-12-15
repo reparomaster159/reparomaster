@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #01286f;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-petrol text-slate-100 antialiased;
+  }
+}
+
+/* Impressão do relatório da corretiva: só o #print-root aparece no papel */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 14mm 28mm 14mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Rodapé no canto direito, repetido em todas as páginas impressas */
+  .print-footer {
+    position: fixed;
+    right: 0;
+    bottom: -22mm;
+    max-width: 105mm;
+    text-align: right;
+  }
+}
