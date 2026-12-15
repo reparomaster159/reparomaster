@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Lock, Mail, MapPin, Pencil, Phone, Plus, Trash2, UserRound, Users, X } from 'lucide-react';
 import { useAuth } from '@/data/auth';
-import { useApp } from '@/data/store';
+import { displayCodeFor, nextCodeFor, useApp } from '@/data/store';
 import type { Client, ClientInput, DocumentType } from '@/data/types';
 import { formatCity } from '@/lib/format';
 import { formatBR, todayISO } from '@/lib/dates';
@@ -141,6 +141,12 @@ export default function ClientsScreen() {
       {showForm && isAdmin && (
         <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl bg-petrol-card p-5 ring-1 ring-petrol-line">
           <h3 className="font-semibold text-white">{editingId ? 'Editar cliente' : 'Novo cliente'}</h3>
+          {!editingId && (
+            <p className="rounded-xl bg-petrol px-4 py-3 text-sm text-slate-200 ring-1 ring-petrol-line">
+              Número do cliente: <span className="font-bold text-white">{nextCodeFor(clients, 'CL')}</span>
+              <span className="text-slate-400"> (automático)</span>
+            </p>
+          )}
           <TextField id="cli-data" label="Data de cadastro *" value={form.registeredAt} onChange={set('registeredAt')} type="date" />
           <TextField id="cli-nome" label="Nome / Razão social *" value={form.name} onChange={set('name')} placeholder="Ex.: Hospital Santa Rita" />
           <div>
@@ -210,7 +216,10 @@ export default function ClientsScreen() {
                     <UserRound className="h-6 w-6" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold leading-snug text-white">{client.name}</p>
+                    <p className="font-semibold leading-snug text-white">
+                      {displayCodeFor(clients, client, 'CL') ? `${displayCodeFor(clients, client, 'CL')} · ` : ''}
+                      {client.name}
+                    </p>
                     {client.document && (
                       <p className="mt-0.5 text-xs text-slate-400">
                         {DOCUMENT_INFO[client.documentType].label}: {client.document}

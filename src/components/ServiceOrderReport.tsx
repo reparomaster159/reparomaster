@@ -38,6 +38,11 @@ export default function ServiceOrderReport({
 
   return (
     <>
+      {data.code && (
+        <p className="rounded-xl bg-petrol px-4 py-3 text-sm text-slate-200 ring-1 ring-petrol-line">
+          Número da ordem: <span className="font-bold text-white">{data.code}</span>
+        </p>
+      )}
       <Section title="Cliente">
         <p className="text-base font-semibold text-white">{data.clientName}</p>
         {(data.clientAddress || data.clientCity) && (
@@ -119,7 +124,9 @@ function PrintSheet({ data }: { data: ServiceOrderReportData }) {
     <div id="print-root" className="bg-white text-black">
       <header className="mb-6 border-b-4 border-[#FF7A1A] pb-3">
         <h1 className="text-2xl font-bold">ReparoMaster</h1>
-        <p className="text-sm text-gray-700">Ordem de serviço</p>
+        <p className="text-sm text-gray-700">
+          Ordem de serviço{data.code ? ` ${data.code}` : ''}
+        </p>
       </header>
 
       <section className={block}>

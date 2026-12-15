@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toProfile, useAuth } from '@/data/auth';
 import { friendlyError, supabase } from '@/lib/supabase';
+import { displayCode, nextCode, sortByDateAsc } from '@/lib/codes';
 import type {
   Client,
   ClientInput,
@@ -8,6 +9,7 @@ import type {
   Maintenance,
   NewCorretivaInput,
   NewMaintenanceInput,
+  ExecuteServiceOrderInput,
   NewServiceOrderInput,
   ServiceOrder,
   Product,
@@ -50,7 +52,15 @@ interface AppState {
   deleteMaintenance: (id: string) => Promise<string | null>;
 
   addServiceOrder: (input: NewServiceOrderInput) => Promise<{ id: string | null; error: string | null }>; // qualquer usuário
+  updateServiceOrder: (id: string, input: ExecuteServiceOrderInput) => Promise<string | null>; // executar uma ordem aberta: preencher o serviço
   deleteServiceOrder: (id: string) => Promise<string | null>; // só admin
+
+  // Serviço pendente vindo do sininho: qual ordem / preventiva abrir para executar
+  pendingOrderId: string | null;
+  pendingPreventiveId: string | null;
+  openPendingOrder: (id: string) => void;
+  openPendingPreventive: (id: string) => void;
+  clearPending: () => void;
 
   deleteVendor: (id: string) => Promise<string | null>;
   reload: () => Promise<void>; // busca tudo de novo no banco
@@ -69,6 +79,7 @@ const orNull = (value: string) => (value ? value : null);
 function toClient(row: Record<string, unknown>): Client {
   return {
     id: row.id as string,
+    code: (row.code as string) ?? '',
     name: row.name as string,
     documentType: (row.document_type as Client['documentType']) ?? 'cpf',
     document: (row.document as string) ?? '',
@@ -128,6 +139,7 @@ function toMaintenance(row: Record<string, unknown>): Maintenance {
   const items = Array.isArray(row.maintenance_items) ? (row.maintenance_items as Record<string, unknown>[]) : [];
   return {
     id: row.id as string,
+    code: (row.code as string) ?? '',
     kind: row.kind as Maintenance['kind'],
     date: row.date as string,
     time: (row.service_time as string) ?? '',
@@ -147,6 +159,7 @@ function toMaintenance(row: Record<string, unknown>): Maintenance {
 function toServiceOrder(row: Record<string, unknown>): ServiceOrder {
   return {
     id: row.id as string,
+    code: (row.code as string) ?? '',
     clientId: row.client_id as string,
     date: row.date as string,
     time: (row.order_time as string) ?? '',
@@ -160,6 +173,28 @@ function toServiceOrder(row: Record<string, unknown>): ServiceOrder {
 }
 
 const EMPTY_FOOTER: CompanyFooter = { name: '', address: '', phone: '' };
+
+// Código que aparece na tela para um item (guardado ou calculado pela ordem de cadastro)
+export function displayCodeFor<T extends { id: string; code?: string; date?: string; registeredAt?: string }>(
+  items: T[],
+  item: T,
+  prefix: string,
+): string {
+  const ordered = sortByDateAsc(items);
+  return displayCode(item.code, ordered, item.id, prefix);
+}
+
+// Próximo código livre, contando os guardados e os calculados (para não repetir)
+export function nextCodeFor<T extends { id: string; code?: string; date?: string; registeredAt?: string }>(
+  items: T[],
+  prefix: string,
+): string {
+  const ordered = sortByDateAsc(items);
+  const effective = ordered.map((i) => displayCode(i.code, ordered, i.id, prefix));
+  return nextCode(effective, prefix);
+}
+
+const mentionsCodeColumn = (message: string) => /code/i.test(message);
 
 const AppContext = createContext<AppState | null>(null);
 
@@ -177,6 +212,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<TabId>('inicio');
   const [sub, setSub] = useState<string | null>(null);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  const [pendingPreventiveId, setPendingPreventiveId] = useState<string | null>(null);
   const [history, setHistory] = useState<Place[]>([]);
 
   // Busca tudo no Supabase. Roda ao abrir, a cada mudança feita por qualquer usuário
@@ -270,7 +307,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   // ---------- Clientes ----------
-  const addClient = (input: ClientInput) => run(() => supabase.from('clients').insert(clientRow(input)));
+  // O número CL é automático. Se o banco ainda não tem a coluna (migração v2
+  // não rodada), tenta sem o código e o número aparece calculado na tela.
+  const addClient = async (input: ClientInput): Promise<string | null> => {
+    const code = nextCodeFor(clients, 'CL');
+    const withCode = await run(() => supabase.from('clients').insert({ ...clientRow(input), code }));
+    if (!withCode) return null;
+    if (mentionsCodeColumn(withCode)) {
+      return run(() => supabase.from('clients').insert(clientRow(input)));
+    }
+    return withCode;
+  };
 
   const updateClient = (id: string, input: ClientInput) =>
     run(() => supabase.from('clients').update(clientRow(input)).eq('id', id));
@@ -309,16 +356,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   // ---------- Manutenções ----------
-  const addMaintenance = (input: NewMaintenanceInput) =>
-    run(() =>
-      supabase.rpc('create_preventiva', {
+  // A preventiva ganha o número PR automático. A criação continua pela função
+  // do banco; depois, o número é gravado pela função set_maintenance_code
+  // (migração v2). Se ela ainda não existir, o número aparece calculado na tela.
+  const addMaintenance = async (input: NewMaintenanceInput): Promise<string | null> => {
+    try {
+      const { data, error } = await supabase.rpc('create_preventiva', {
         p_date: input.date,
         p_client_id: input.clientId,
         p_next_date: orNull(input.nextDate),
         p_photos: input.photos,
         p_items: input.items.map((item) => ({ product_id: item.productId })),
-      }),
-    );
+      });
+      if (error) return friendlyError(error);
+      const id = data as string | null;
+      if (id && input.kind === 'preventiva') {
+        const code = nextCodeFor(
+          maintenances.filter((m) => m.kind === 'preventiva'),
+          'PR',
+        );
+        // Não derruba o cadastro se a função ainda não existir no banco
+        await supabase.rpc('set_maintenance_code', { p_id: id, p_code: code });
+      }
+      await refresh();
+      return null;
+    } catch (e) {
+      return friendlyError(e as Error);
+    }
+  };
 
   const updateMaintenance = (id: string, input: NewMaintenanceInput) =>
     run(() =>
@@ -355,30 +420,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ---------- Ordens de serviço ----------
   // O nome fantasia e o endereço do administrador são guardados junto com a ordem (rodapé)
+  // O número OS é automático. Se o banco ainda não tem a coluna (migração v2
+  // não rodada), tenta sem o código e o número aparece calculado na tela.
   const addServiceOrder = async (input: NewServiceOrderInput): Promise<{ id: string | null; error: string | null }> => {
     try {
       const footerResult = await supabase.rpc('company_footer');
       const f = footerResult.error ? null : (footerResult.data as Partial<CompanyFooter> | null);
-      const { data, error } = await supabase
-        .from('service_orders')
-        .insert({
-          client_id: input.clientId,
-          date: input.date,
-          order_time: input.time,
-          reported_problem: input.reportedProblem,
-          service: input.service,
-          photos: input.photos,
-          footer_name: f?.name ?? companyFooter.name,
-          footer_address: f?.address ?? companyFooter.address,
-          created_by_name: profileName,
-        })
-        .select('id')
-        .single();
-      if (error) return { id: null, error: friendlyError(error) };
+      const code = nextCodeFor(serviceOrders, 'OS');
+      const row = {
+        client_id: input.clientId,
+        date: input.date,
+        order_time: input.time,
+        reported_problem: input.reportedProblem,
+        service: input.service,
+        photos: input.photos,
+        footer_name: f?.name ?? companyFooter.name,
+        footer_address: f?.address ?? companyFooter.address,
+        created_by_name: profileName,
+      };
+      let { data, error } = await supabase.from('service_orders').insert({ ...row, code }).select('id').single();
+      if (error && mentionsCodeColumn(friendlyError(error))) {
+        ({ data, error } = await supabase.from('service_orders').insert(row).select('id').single());
+      }
+      if (error || !data) return { id: null, error: friendlyError(error) };
       await refresh();
       return { id: data.id as string, error: null };
     } catch (e) {
       return { id: null, error: friendlyError(e as Error) };
+    }
+  };
+
+  // Executar uma ordem aberta: preenche o serviço executado (e as fotos).
+  // Tenta primeiro a função do banco (migração v2); se ela ainda não existir,
+  // tenta a atualização direta na tabela.
+  const updateServiceOrder = async (id: string, input: ExecuteServiceOrderInput): Promise<string | null> => {
+    try {
+      const { error } = await supabase.rpc('execute_service_order', {
+        p_id: id,
+        p_service: input.service,
+        p_photos: input.photos,
+      });
+      if (!error) {
+        await refresh();
+        return null;
+      }
+      const direct = await supabase
+        .from('service_orders')
+        .update({ service: input.service, photos: input.photos })
+        .eq('id', id);
+      if (direct.error) return friendlyError(error);
+      await refresh();
+      return null;
+    } catch (e) {
+      return friendlyError(e as Error);
     }
   };
 
@@ -416,7 +510,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTab(nextTab);
       setSub(target);
     }
+    setPendingOrderId(null);
+    setPendingPreventiveId(null);
     window.scrollTo(0, 0);
+  };
+
+  // Abrir um serviço pendente vindo do sininho (a tela de destino consome
+  // o id e depois limpa, para não reabrir ao voltar)
+  const openPendingOrder = (id: string) => {
+    goTo('manutencao', 'ordem');
+    setPendingOrderId(id);
+    setPendingPreventiveId(null);
+  };
+
+  const openPendingPreventive = (id: string) => {
+    goTo('manutencao', 'corretiva');
+    setPendingPreventiveId(id);
+    setPendingOrderId(null);
+  };
+
+  const clearPending = () => {
+    setPendingOrderId(null);
+    setPendingPreventiveId(null);
   };
 
   const goBack = () => {
@@ -452,7 +567,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateCorretiva,
         deleteMaintenance,
         addServiceOrder,
+        updateServiceOrder,
         deleteServiceOrder,
+        pendingOrderId,
+        pendingPreventiveId,
+        openPendingOrder,
+        openPendingPreventive,
+        clearPending,
         deleteVendor,
         reload: refresh,
         regenerateInviteCode,

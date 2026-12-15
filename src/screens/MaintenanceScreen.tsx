@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarClock, ChevronRight, ClipboardList, FileText, Lock, Mail, MapPin, Pencil, Phone, Plus, Trash2, UserRound, Wrench, X } from 'lucide-react';
 import { useAuth } from '@/data/auth';
-import { useApp } from '@/data/store';
+import { displayCodeFor, useApp } from '@/data/store';
 import { MAINTENANCE_META, isMaintenanceKind } from '@/data/categories';
 import type { Client, Maintenance, MaintenanceKind } from '@/data/types';
 import { formatBR, formatInterval } from '@/lib/dates';
@@ -62,7 +62,8 @@ function MaintenanceChooser() {
 }
 
 function MaintenanceList({ kind }: { kind: MaintenanceKind }) {
-  const { maintenances, getClient, deleteMaintenance, companyFooter, goTo, goBack } = useApp();
+  const { maintenances, getClient, deleteMaintenance, companyFooter, goTo, goBack, pendingPreventiveId, clearPending } =
+    useApp();
   const { isAdmin } = useAuth();
   const meta = MAINTENANCE_META[kind];
   const list = maintenances.filter((m) => m.kind === kind);
@@ -74,6 +75,16 @@ function MaintenanceList({ kind }: { kind: MaintenanceKind }) {
   const detail = detailId ? maintenances.find((m) => m.id === detailId) : undefined;
   // Preventiva: só o administrador cadastra e altera. Corretiva: qualquer um gera.
   const canCreate = kind === 'corretiva' || isAdmin;
+
+  // Vinda do sininho: abrir a corretiva já com essa preventiva escolhida
+  useEffect(() => {
+    if (kind !== 'corretiva' || !pendingPreventiveId) return;
+    const target = maintenances.find((m) => m.id === pendingPreventiveId && m.kind === 'preventiva');
+    if (target) {
+      setShowForm(true);
+      setNotice('');
+    }
+  }, [kind, pendingPreventiveId, maintenances]);
 
   async function handleDelete(record: Maintenance) {
     if (!window.confirm('Excluir esta manutenção?')) return;
@@ -253,12 +264,14 @@ function MaintenanceList({ kind }: { kind: MaintenanceKind }) {
 
       {showForm && kind === 'corretiva' && (
         <CorretivaForm
+          initialPreventiveId={pendingPreventiveId ?? undefined}
           onPhoto={setViewing}
           onSaved={(id) => {
             // GERAR: salvou, agora mostra o resultado completo (com imprimir e exportar)
             setShowForm(false);
             setNotice('Corretiva gerada e salva. O serviço foi finalizado.');
             setDetailId(id);
+            clearPending();
             window.scrollTo(0, 0);
           }}
         />
@@ -286,7 +299,12 @@ function MaintenanceList({ kind }: { kind: MaintenanceKind }) {
                 >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold leading-snug text-white">{client?.name ?? 'Cliente removido'}</p>
+                    <p className="font-semibold leading-snug text-white">
+                      {record.kind === 'preventiva' && displayCodeFor(maintenances.filter((m) => m.kind === 'preventiva'), record, 'PR')
+                        ? `${displayCodeFor(maintenances.filter((m) => m.kind === 'preventiva'), record, 'PR')} · `
+                        : ''}
+                      {client?.name ?? 'Cliente removido'}
+                    </p>
                     {city && (
                       <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-400">
                         <MapPin className="h-3.5 w-3.5 shrink-0" />

@@ -43,6 +43,11 @@ export async function buildServiceOrderPdf(data: ServiceOrderReportData): Promis
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.text(clean('Ordem de serviço'), MARGIN, 21);
+  if (data.code) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(clean(data.code), PAGE_W - MARGIN, 13, { align: 'right' });
+  }
   y = 40;
 
   const label = (text: string) => {

@@ -50,6 +50,7 @@ export function reportFileName(data: ReportData): string {
 
 // Tudo o que aparece na ordem de serviço (tela, impressão e PDF)
 export interface ServiceOrderReportData {
+  code: string; // OS1, OS2...
   clientName: string;
   clientAddress: string; // rua, número e bairro
   clientCity: string; // cidade, UF
@@ -70,6 +71,7 @@ export function buildServiceOrderData(
   footer: CompanyFooter,
 ): ServiceOrderReportData {
   return {
+    code: order.code ?? '',
     clientName: client?.name ?? 'Cliente removido',
     clientAddress: client ? [client.address, client.number, client.district].filter(Boolean).join(', ') : '',
     clientCity: client ? formatCity(client) : '',
@@ -93,5 +95,6 @@ export function serviceOrderFileName(data: ServiceOrderReportData): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
-  return `ordem-de-servico-${slug || 'cliente'}-${data.date}.pdf`;
+  const code = data.code ? `${data.code.toLowerCase()}-` : '';
+  return `ordem-de-servico-${code}${slug || 'cliente'}-${data.date}.pdf`;
 }

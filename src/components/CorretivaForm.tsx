@@ -8,6 +8,7 @@ import { errorClass, fieldClass, labelClass, primaryButtonClass } from '@/compon
 
 interface CorretivaFormProps {
   record?: Maintenance; // quando vem preenchido, o administrador está alterando uma corretiva já gerada
+  initialPreventiveId?: string; // vinda do sininho: executar essa preventiva
   onSaved: (id: string) => void;
   onPhoto: (src: string) => void;
 }
@@ -15,7 +16,7 @@ interface CorretivaFormProps {
 const MAX_PHOTOS = 4;
 const readOnlyFieldClass = `${fieldClass} cursor-not-allowed select-none opacity-70`;
 
-export default function CorretivaForm({ record, onSaved, onPhoto }: CorretivaFormProps) {
+export default function CorretivaForm({ record, initialPreventiveId, onSaved, onPhoto }: CorretivaFormProps) {
   const { clients, maintenances, getClient, addCorretiva, updateCorretiva, goTo } = useApp();
   const { isAdmin } = useAuth();
   const editing = Boolean(record);
@@ -29,6 +30,15 @@ export default function CorretivaForm({ record, onSaved, onPhoto }: CorretivaFor
 
   const [clientId, setClientId] = useState(record?.clientId ?? '');
   const [preventiveId, setPreventiveId] = useState(record?.preventiveId ?? '');
+
+  // Vinda do sininho: já vem com a preventiva (e o cliente dela) escolhida
+  useEffect(() => {
+    if (!initialPreventiveId || record) return;
+    const target = maintenances.find((m) => m.id === initialPreventiveId && m.kind === 'preventiva');
+    if (!target) return;
+    setClientId(target.clientId);
+    setPreventiveId(target.id);
+  }, [initialPreventiveId, record, maintenances]);
   const [service, setService] = useState(record?.service ?? '');
   const [photos, setPhotos] = useState<string[]>(record?.photos ?? []);
   const [photoBusy, setPhotoBusy] = useState(false);

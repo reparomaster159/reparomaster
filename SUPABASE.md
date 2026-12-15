@@ -38,6 +38,19 @@ Pare o app (Ctrl+C) e rode `npm run dev` de novo. Para o APK, rode `npm run apk:
 2. Na aba **Equipe** aparece o **código de convite**. Passe para cada vendedor.
 3. O vendedor toca em **Cadastre > Vendedor**, digita o código e se cadastra.
 
+## 7. Migração v2 — ordem aberta e números CL / PR / OS (rodar uma vez)
+
+Depois de atualizar o app para a versão com ordem aberta, rode o arquivo
+`supabase/migracao-v2-os-aberta.sql` no SQL Editor (copiar tudo e clicar
+em **Run**). Ele não apaga nada: cria a coluna do número em clientes,
+manutenções e ordens de serviço, cria a tabela de ordens se ela ainda não
+existir, numera os registros antigos (CL1, PR1, OS1...) e cria as funções
+para gravar o número da preventiva e executar uma ordem aberta.
+
+Sem rodar essa migração o app continua funcionando, mas os números novos
+só aparecem calculados na tela e executar uma ordem aberta pode falhar
+se a tabela não permitir a atualização direta.
+
 ## Regras
 - Todos (administrador e vendedores) veem os mesmos dados e podem cadastrar e editar.
 - **Só o administrador exclui** (clientes, produtos, manutenções e vendedores). O botão Excluir nem aparece

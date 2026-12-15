@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { BellRing, CalendarCheck, ChevronLeft, ChevronRight, MapPin, Package, Users, Wrench } from 'lucide-react';
 import { useApp } from '@/data/store';
 import { MAINTENANCE_META, PRODUCT_CATEGORIES, PRODUCT_META } from '@/data/categories';
+import { displayCodeFor } from '@/data/store';
+import { serviceOrderStatus } from '@/data/types';
 import { dayAndMonth, formatBR, formatInterval, monthInfo, monthKey } from '@/lib/dates';
 import { formatCity } from '@/lib/format';
 import EmptyState from '@/components/EmptyState';
+import PendingBell from '@/components/PendingBell';
 
 const tileClass =
   'flex flex-col items-center gap-2 rounded-xl bg-petrol px-2 py-4 text-center text-xs font-semibold text-slate-100 ring-1 ring-petrol-line transition-colors duration-200 hover:bg-petrol-soft active:scale-[0.98]';
@@ -19,11 +22,21 @@ export default function HomeScreen() {
     .filter((m) => m.nextDate && monthKey(m.nextDate) === month.key)
     .sort((a, b) => a.nextDate.localeCompare(b.nextDate));
 
+  // Ordens de serviço abertas: só para ver na tela principal.
+  // Para executar, vai pelo sininho. Mostra somente nome, cidade e a data
+  // em que o problema foi relatado.
+  const openOrders = serviceOrders
+    .filter((o) => serviceOrderStatus(o) === 'aberta')
+    .sort((a, b) => a.date.localeCompare(b.date));
+
   return (
     <div className="space-y-8">
-      <section>
-        <p className="text-sm text-slate-400">Bem-vindo de volta</p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">Início</h2>
+      <section className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-slate-400">Bem-vindo de volta</p>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">Início</h2>
+        </div>
+        <PendingBell />
       </section>
 
       <section className="space-y-3">
@@ -166,6 +179,45 @@ export default function HomeScreen() {
             })}
           </ul>
         )}
+
+        <div className="mt-6">
+          <h4 className="mb-3 text-base font-semibold text-white">Ordens de serviço abertas</h4>
+          {openOrders.length === 0 ? (
+            <p className="text-sm text-slate-400">Nenhuma ordem de serviço aberta.</p>
+          ) : (
+            <ul className="space-y-3">
+              {openOrders.map((order) => {
+                const client = getClient(order.clientId);
+                const city = client ? formatCity(client) : '';
+                return (
+                  <li
+                    key={order.id}
+                    className="flex items-start gap-4 rounded-2xl bg-petrol-card p-4 ring-1 ring-petrol-line"
+                  >
+                    <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-petrol ring-1 ring-petrol-line">
+                      <span className="text-sm font-bold leading-none text-white">
+                        {displayCodeFor(serviceOrders, order, 'OS')}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold leading-snug text-white">{client?.name ?? 'Cliente removido'}</p>
+                      {city && (
+                        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-400">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {city}
+                        </p>
+                      )}
+                      <p className="mt-2 text-xs text-slate-500">Problema relatado em {formatBR(order.date)}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="mt-3 text-xs text-slate-400">
+            Para executar uma ordem, toque no sininho no topo da tela.
+          </p>
+        </div>
       </section>
     </div>
   );

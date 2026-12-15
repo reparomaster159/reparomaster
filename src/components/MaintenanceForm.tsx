@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, MapPin, Phone, Plus, X } from 'lucide-react';
-import { useApp } from '@/data/store';
+import { nextCodeFor, useApp } from '@/data/store';
 import { PRODUCT_CATEGORIES, PRODUCT_META } from '@/data/categories';
 import type { Maintenance, MaintenanceKind } from '@/data/types';
 import { addDays, formatInterval, todayISO } from '@/lib/dates';
@@ -24,7 +24,7 @@ const MAX_PHOTOS = 6;
 const dateFieldClass = `${fieldClass} [color-scheme:dark]`;
 
 export default function MaintenanceForm({ kind, record, onSaved }: MaintenanceFormProps) {
-  const { clients, products, getClient, addMaintenance, updateMaintenance, goTo } = useApp();
+  const { clients, products, maintenances, getClient, addMaintenance, updateMaintenance, goTo } = useApp();
   const editing = Boolean(record);
 
   const keySeq = useRef(1);
@@ -96,6 +96,18 @@ export default function MaintenanceForm({ kind, record, onSaved }: MaintenanceFo
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl bg-petrol-card p-5 ring-1 ring-petrol-line">
+      {!editing && kind === 'preventiva' && (
+        <p className="rounded-xl bg-petrol px-4 py-3 text-sm text-slate-200 ring-1 ring-petrol-line">
+          Número da preventiva:{' '}
+          <span className="font-bold text-white">
+            {nextCodeFor(
+              maintenances.filter((m) => m.kind === 'preventiva'),
+              'PR',
+            )}
+          </span>
+          <span className="text-slate-400"> (automático)</span>
+        </p>
+      )}
       <div>
         <label htmlFor="man-data" className={labelClass}>Data</label>
         <input

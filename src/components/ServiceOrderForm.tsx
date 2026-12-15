@@ -1,13 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
-import { useApp } from '@/data/store';
+import { nextCodeFor, useApp } from '@/data/store';
 import { formatBR, nowTime, todayISO } from '@/lib/dates';
 import { formatCity } from '@/lib/format';
 import PhotoPicker from '@/components/PhotoPicker';
 import { errorClass, fieldClass, labelClass, primaryButtonClass } from '@/components/formStyles';
 
 interface ServiceOrderFormProps {
-  onSaved: (id: string) => void;
+  onSaved: (id: string, executed: boolean) => void;
 }
 
 const MAX_PHOTOS = 4;
@@ -20,7 +20,8 @@ const normalize = (text: string) =>
     .toLowerCase();
 
 export default function ServiceOrderForm({ onSaved }: ServiceOrderFormProps) {
-  const { clients, getClient, addServiceOrder, goTo } = useApp();
+  const { clients, serviceOrders, getClient, addServiceOrder, goTo } = useApp();
+  const nextOsCode = nextCodeFor(serviceOrders, 'OS');
 
   const [search, setSearch] = useState('');
   const [clientId, setClientId] = useState('');
@@ -52,7 +53,7 @@ export default function ServiceOrderForm({ onSaved }: ServiceOrderFormProps) {
     if (!date) return setError('Informe a data.');
     if (!time) return setError('Informe a hora.');
     if (!problem.trim()) return setError('Descreva o problema relatado pelo cliente.');
-    if (!service.trim()) return setError('Descreva o serviço executado.');
+    // O servico executado e opcional aqui: vazio, a ordem fica aberta para executar depois.
 
     setBusy(true);
     const { id, error: failure } = await addServiceOrder({
@@ -66,11 +67,15 @@ export default function ServiceOrderForm({ onSaved }: ServiceOrderFormProps) {
     setBusy(false);
     if (failure || !id) return setError(failure ?? 'Não foi possível gerar a ordem de serviço.');
     setError('');
-    onSaved(id);
+    onSaved(id, service.trim() !== '');
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl bg-petrol-card p-5 ring-1 ring-petrol-line">
+      <p className="rounded-xl bg-petrol px-4 py-3 text-sm text-slate-200 ring-1 ring-petrol-line">
+        Número da ordem: <span className="font-bold text-white">{nextOsCode}</span>
+        <span className="text-slate-400"> (automático)</span>
+      </p>
       <div>
         <label htmlFor="os-cliente" className={labelClass}>Selecione o cliente</label>
 
@@ -168,14 +173,14 @@ export default function ServiceOrderForm({ onSaved }: ServiceOrderFormProps) {
       </div>
 
       <div>
-        <label htmlFor="os-servico" className={labelClass}>Serviço executado</label>
+        <label htmlFor="os-servico" className={labelClass}>Serviço executado (opcional)</label>
         <textarea
           id="os-servico"
           rows={5}
           maxLength={2000}
           value={service}
           onChange={(e) => setService(e.target.value)}
-          placeholder="Descreva o que foi feito no atendimento"
+          placeholder="Só preencha se já executou. Se deixar vazio, a ordem fica aberta."
           className={`${fieldClass} resize-y`}
         />
       </div>
@@ -186,10 +191,14 @@ export default function ServiceOrderForm({ onSaved }: ServiceOrderFormProps) {
 
       <div className="flex justify-end">
         <button type="submit" disabled={photoBusy || busy} className={`${primaryButtonClass} !w-auto px-10 disabled:opacity-60`}>
-          {busy ? 'Salvando...' : 'GERAR'}
+          {busy ? 'Salvando...' : service.trim() ? 'GERAR' : 'SALVAR ORDEM ABERTA'}
         </button>
       </div>
-      <p className="text-xs text-slate-400">Ao gerar, a ordem é salva ({formatBR(date)}) e você escolhe imprimir ou exportar.</p>
+      <p className="text-xs text-slate-400">
+        {service.trim()
+          ? `Ao gerar, a ordem é salva (${formatBR(date)}) e você escolhe imprimir ou exportar.`
+          : `Sem o serviço executado, a ordem é salva como aberta (${formatBR(date)}) e aparece no sininho para executar depois.`}
+      </p>
     </form>
   );
 }

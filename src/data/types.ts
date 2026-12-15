@@ -4,6 +4,7 @@ export type DocumentType = 'cpf' | 'cnpj';
 
 export interface Client {
   id: string;
+  code: string; // CL1, CL2... (automático; '' quando o banco ainda não tem o código)
   name: string; // nome / razão social
   documentType: DocumentType; // 'cpf' ou 'cnpj'
   document: string; // CPF ou CNPJ (com máscara)
@@ -19,7 +20,7 @@ export interface Client {
   state: string;
   notes: string;
 }
-export type ClientInput = Omit<Client, 'id'>;
+export type ClientInput = Omit<Client, 'id' | 'code'>;
 
 export interface Product {
   id: string;
@@ -39,6 +40,7 @@ export interface MaintenanceItem {
 
 export interface Maintenance {
   id: string;
+  code: string; // PR1, PR2... (preventiva; '' quando o banco ainda não tem o código)
   kind: MaintenanceKind;
   date: string; // AAAA-MM-DD
   time: string; // HH:MM (só na corretiva; gravada pelo servidor) ou ''
@@ -52,8 +54,17 @@ export interface Maintenance {
 }
 
 // Ordem de serviço
+// Aberta = só cadastrada, com o problema relatado (serviço executado vazio).
+// Executada = serviço executado preenchido (aí gera o PDF e some do sininho).
+export type ServiceOrderStatus = 'aberta' | 'executada';
+
+export function serviceOrderStatus(order: { service: string }): ServiceOrderStatus {
+  return order.service.trim() ? 'executada' : 'aberta';
+}
+
 export interface ServiceOrder {
   id: string;
+  code: string; // OS1, OS2... (automático; '' quando o banco ainda não tem o código)
   clientId: string;
   date: string; // AAAA-MM-DD
   time: string; // HH:MM
@@ -70,6 +81,12 @@ export interface NewServiceOrderInput {
   date: string;
   time: string;
   reportedProblem: string;
+  service: string; // vazio = ordem aberta, só cadastrada; preenchido = já executada
+  photos: string[];
+}
+
+// Para executar uma ordem aberta depois: preencher o serviço executado
+export interface ExecuteServiceOrderInput {
   service: string;
   photos: string[];
 }
